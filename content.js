@@ -102,6 +102,7 @@
   let nextPageUrl = "";
   const loadedAsins = new Set();
   const REAPPLY_GUARD_MS = 800;
+  let pageFetchFailed = false;
 
   function isExtensionContextValid() {
     return Boolean(chrome?.runtime?.id);
@@ -236,11 +237,23 @@
   }
 
   async function fetchDocument(url) {
-    const response = await fetch(url, { credentials: "include" });
-    const html = await response.text();
-    const wrapper = document.createElement("div");
-    wrapper.innerHTML = html;
-    return wrapper;
+    try {
+      const response = await fetch(url, { credentials: "include" });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const html = await response.text();
+      const wrapper = document.createElement("div");
+      wrapper.innerHTML = html;
+      return wrapper;
+    } catch (error) {
+      if (handleContextInvalidation(error)) return null;
+
+      pageFetchFailed = true;
+
+      return null;
+    }
   }
 
   function extractCardsFromFetchedPage(pageDoc) {
@@ -261,6 +274,7 @@
 
   async function loadPagesUpTo(targetPage) {
     if (!isExtensionContextValid()) return;
+    if (pageFetchFailed) return;
 
     const target = Math.max(1, Math.min(50, Number(targetPage) || 1));
     if (pageLoadInFlight || target <= loadedPageCount) return;
@@ -280,6 +294,7 @@
         if (!isExtensionContextValid()) return;
 
         const pageDoc = await fetchDocument(url);
+        if (!pageDoc) break;
         const cards = extractCardsFromFetchedPage(pageDoc);
 
         cards.forEach((card) => {
@@ -296,7 +311,7 @@
       applyFilters();
     } catch (error) {
       if (handleContextInvalidation(error)) return;
-      console.error("[Amazon Search Toolkit] Failed to load additional pages:", error);
+      pageFetchFailed = true;
     } finally {
       pageLoadInFlight = false;
       if (isExtensionContextValid()) {
