@@ -65,13 +65,31 @@
   const LOG_BUFFER_MAX = 500;
   const logBuffer = [];
 
+  function toSafeLogString(value) {
+    if (typeof value === "string") return value;
+    if (value instanceof Error) {
+      const parts = [value.name || "Error", value.message || ""];
+      return parts.filter(Boolean).join(": ");
+    }
+
+    try {
+      const json = JSON.stringify(value);
+      if (typeof json === "string") return json;
+    } catch (_) {
+      // fallback below
+    }
+
+    try {
+      return String(value);
+    } catch (_) {
+      return "[unstringifiable-value]";
+    }
+  }
+
   (() => {
     const _intercept = (level, original) => (...args) => {
       original(...args);
-      const line = args.map((a) => {
-        try { return typeof a === "object" ? JSON.stringify(a) : String(a); }
-        catch (_) { return String(a); }
-      }).join(" ");
+      const line = args.map((a) => toSafeLogString(a)).join(" ");
       logBuffer.push({ t: Date.now(), level, msg: line });
       if (logBuffer.length > LOG_BUFFER_MAX) logBuffer.shift();
     };
@@ -242,6 +260,8 @@
   }
 
   async function loadPagesUpTo(targetPage) {
+    if (!isExtensionContextValid()) return;
+
     const target = Math.max(1, Math.min(50, Number(targetPage) || 1));
     if (pageLoadInFlight || target <= loadedPageCount) return;
 
@@ -257,6 +277,8 @@
       let url = nextPageUrl || discoverNextPageUrl(document);
 
       while (loadedPageCount < target && url) {
+        if (!isExtensionContextValid()) return;
+
         const pageDoc = await fetchDocument(url);
         const cards = extractCardsFromFetchedPage(pageDoc);
 
@@ -273,10 +295,13 @@
 
       applyFilters();
     } catch (error) {
+      if (handleContextInvalidation(error)) return;
       console.error("[Amazon Search Toolkit] Failed to load additional pages:", error);
     } finally {
       pageLoadInFlight = false;
-      observeDynamicContent();
+      if (isExtensionContextValid()) {
+        observeDynamicContent();
+      }
     }
   }
 
@@ -1387,6 +1412,7 @@
   });
 
   init().catch((error) => {
+    if (handleContextInvalidation(error)) return;
     console.error("[Amazon Search Toolkit] Failed to initialize:", error);
   });
 })();
