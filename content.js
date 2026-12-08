@@ -361,6 +361,17 @@
       if (monthIndex === undefined || dayOfMonth < 1 || dayOfMonth > 31) continue;
 
       dates.push(inferYear(monthIndex, dayOfMonth));
+
+      // Amazon omits the repeated month in ranges such as "Nov 1 - 4".
+      const rangeEnd = normalized.slice(regex.lastIndex).match(
+        /^\s*(?:[-–—]|to\b|through\b|thru\b)\s*(\d{1,2})(?!\d)/i
+      );
+      if (rangeEnd) {
+        const endDay = Number(rangeEnd[1]);
+        if (endDay >= dayOfMonth && endDay <= 31) {
+          dates.push(inferYear(monthIndex, endDay));
+        }
+      }
     }
 
     return dates;
@@ -401,7 +412,7 @@
 
     dates.sort((a, b) => a - b);
 
-    const isRangeText = /\-|\bto\b|\bthrough\b|\bthru\b/.test(lower) && dates.length >= 2;
+    const isRangeText = /[-–—]|\bto\b|\bthrough\b|\bthru\b/.test(lower) && dates.length >= 2;
     if (isRangeText) {
       return {
         start: startOfLocalDay(dates[0]),
@@ -574,36 +585,12 @@
   }
 
   function getSearchResultCards() {
-    const container = getResultsContainer();
-
-    let scopedCards = [];
-    if (container) {
-      scopedCards = Array.from(
-        container.querySelectorAll(
-          ':scope > div[data-component-type="s-search-result"], :scope > div.s-result-item[data-asin]:not([data-asin=""])'
-        )
-      );
-    }
-
-    const primaryCards = scopedCards.length > 0
-      ? scopedCards
-      : Array.from(document.querySelectorAll(SEARCH_RESULT_SELECTOR));
-    const fallbackCards = scopedCards.length > 0
-      ? []
-      : Array.from(document.querySelectorAll(SEARCH_RESULT_FALLBACK_SELECTOR));
-
-    const seenAsins = new Set();
-    const merged = [];
-
-    for (const card of [...primaryCards, ...fallbackCards]) {
-      const asin = card.getAttribute("data-asin");
-      if (!asin) continue;
-      if (seenAsins.has(asin)) continue;
-      seenAsins.add(asin);
-      merged.push(card);
-    }
-
-    return merged;
+    // Filter every displayed occurrence, including duplicate ASINs and carousel
+    // cards. Only deduplicate DOM elements matched by both selectors.
+    return Array.from(new Set([
+      ...document.querySelectorAll(SEARCH_RESULT_SELECTOR),
+      ...document.querySelectorAll(SEARCH_RESULT_FALLBACK_SELECTOR)
+    ])).filter((card) => Boolean(card.getAttribute("data-asin")));
   }
 
   function hasActiveFilter() {
@@ -801,6 +788,23 @@
     const style = document.createElement("style");
     style.id = "amz-search-toolkit-style";
     style.textContent = `
+      /* Keep Amazon's expanded cart preview from covering the page. */
+      #nav-flyout-ewc {
+        display: none !important;
+      }
+
+      /* Amazon reserves 100-220px on the right for the docked cart via
+         html.nav-ewc-persistent-hover. Hiding the cart alone leaves that
+         space as an empty white bar, so release it too. */
+      html.nav-ewc-persistent-hover body,
+      html.nav-ewc-persistent-hover.a-js body {
+        padding-right: 0 !important;
+      }
+
+      html.nav-ewc-persistent-hover.nav-ewc-compact-view body {
+        min-width: 1000px !important;
+      }
+
       .${HIDDEN_CLASS} {
         display: none !important;
       }
@@ -879,11 +883,11 @@
   const INLINE_FILTER_UI_ID = "amz-search-toolkit-inline-ui";
 
   function injectToolbar() {
-    if (!isAmazonSearchPage()) return;
-    if (document.getElementById(INLINE_FILTER_UI_ID)) return;
+    if (!isAmazonSearchPage()) return false;
+    if (document.getElementById(INLINE_FILTER_UI_ID)) return true;
 
     const anchor = document.querySelector('[cel_widget_id="UPPER-RESULT_INFO_BAR-0"]');
-    if (!anchor) return;
+    if (!anchor) return false;
 
     const root = document.createElement("div");
     root.id = INLINE_FILTER_UI_ID;
@@ -1189,6 +1193,7 @@
     }));
 
     anchor.insertAdjacentElement("beforebegin", root);
+    return true;
   }
 
   // ============================================
@@ -1297,8 +1302,33 @@
     applySortToDOM(sorted);
   }
 
+  // Amazon's docked cart classes shift the whole layout (body padding, nav
+  // offsets, min-width). Strip them whenever Amazon adds them back.
+  const CART_DOCK_CLASSES = [
+    "nav-ewc-persistent-hover",
+    "nav-ewc-full-height-persistent-hover",
+    "nav-ewc-compact-view",
+    "nav-ewc-wider-compact-view"
+  ];
+
+  function releaseCartDockSpace() {
+    const root = document.documentElement;
+    if (CART_DOCK_CLASSES.some((name) => root.classList.contains(name))) {
+      root.classList.remove(...CART_DOCK_CLASSES);
+    }
+  }
+
+  function watchCartDockClasses() {
+    releaseCartDockSpace();
+    new MutationObserver(releaseCartDockSpace).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"]
+    });
+  }
+
   async function init() {
     injectStyle();
+    watchCartDockClasses();
     await loadSettings();
     loadedPageCount = 1;
     nextPageUrl = discoverNextPageUrl(document);
@@ -1307,7 +1337,11 @@
     observeDynamicContent();
     ensureReapplyGuard();
     applyFilters();
-    setTimeout(injectToolbar, 1500);
+    // Amazon is normally ready by document_idle, so render immediately. Keep the
+    // old delayed attempt only as a fallback for pages that build the anchor late.
+    if (!injectToolbar()) {
+      setTimeout(injectToolbar, 1500);
+    }
 
     const targetPages = Math.max(1, Math.min(50, Number(settings.pages) || 1));
     if (targetPages > 1) {

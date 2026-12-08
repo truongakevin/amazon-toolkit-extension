@@ -5,13 +5,14 @@ Enhances Amazon search listings with:
 - **Deliver by date** filtering (latest acceptable delivery date)
 - **Price range** filtering (min/max)
 - **Sponsored result cleanup**
+- **Expanded cart preview removal**
 - **Inline sorting** (delivery date, review count)
 - **Grid view toggle** (4 items per row)
 - **Multi-page loading** from the results toolbar
 
 ## What it does
 
-On Amazon search pages (`/s`), the extension injects an inline toolbar to help you clean up and organize results. It can filter cards by delivery date, hide sponsored blocks, sort product cards, and switch the results list into a continuous 4-column grid view.
+On every supported Amazon page, the extension hides the expanded cart preview that otherwise covers the right side of the page. On Amazon search pages (`/s`), it also injects an inline toolbar as soon as Amazon's result bar is available to help you clean up and organize results. It can filter cards by delivery date, hide sponsored blocks, sort product cards, and switch the results list into a continuous 4-column grid view.
 
 ## Install in Chrome (macOS)
 
@@ -40,7 +41,8 @@ Changes are saved and auto-apply when results update.
 ## Notes
 
 - Amazon changes markup frequently, so selectors may need occasional updates.
-- Date parsing supports common English date labels and formats (`Today`, `Tomorrow`, `May 14`, `May 14 - May 16`).
+- Date parsing supports common English date labels and formats (`Today`, `Tomorrow`, `May 14`, `May 14 - May 16`, `May 14 - 16`). Delivery cutoffs use the last day of a range.
+- Filters check every copy of a product, including repeated listings and search carousels.
 - Unknown delivery dates can be included/excluded with the checkbox.
 
 ## Support
