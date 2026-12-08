@@ -1085,7 +1085,6 @@
     const mustIncludeEl = document.createElement("input");
     mustIncludeEl.id = "amz-toolkit-inline-must-include";
     mustIncludeEl.type = "search";
-    mustIncludeEl.placeholder = 'e.g. usb-c 65w "fast charge"';
     mustIncludeEl.title = "Hide results whose title is missing any of these words. Quote a phrase to keep it together.";
     mustIncludeEl.value = settings.mustInclude || "";
     mustIncludeEl.style.cssText =
