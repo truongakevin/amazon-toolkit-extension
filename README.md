@@ -4,6 +4,7 @@ Enhances Amazon search listings with:
 
 - **Deliver by date** filtering (latest acceptable delivery date)
 - **Price range** filtering (min/max)
+- **Must include** word filtering on product titles
 - **Sponsored result cleanup**
 - **Expanded cart preview removal**
 - **Inline sorting** (delivery date, review count)
@@ -30,6 +31,7 @@ On every supported Amazon page, the extension hides the expanded cart preview th
    - **Pages**: Enter how many result pages to load (1–50)
    - **Deliver-by date**: Pick a cutoff date for delivery filtering
    - **Price**: Set minimum and/or maximum product price
+   - **Must include**: Words every result title must contain, as whole words (`usb-c 65w`). Quote a phrase to keep it together (`"fast charge"`). Case, accents and apostrophes are ignored, so `levis` matches `Levi's`. Press Enter to apply.
    - **Include unknown**: Toggle to include/exclude items with no delivery estimate
    - **Apply / Reset**: Apply filters or reset to default view
    - **Sort buttons**: Reorder by delivery date, review count, or reset to original order
