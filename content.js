@@ -49,7 +49,8 @@
     includeUnknown: true,
     includeSponsored: false,
     minPrice: "",
-    maxPrice: ""
+    maxPrice: "",
+    mustInclude: ""
   };
 
   let observer;
@@ -502,6 +503,48 @@
     return null;
   }
 
+  function normalizeMatchText(text) {
+    return ` ${String(text || "")
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/['’]/g, "")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()} `;
+  }
+
+  // Split "usb c, 65w "fast charge"" into required terms. Quoted text stays a
+  // phrase; everything else is one term per word.
+  function parseMustIncludeTerms(raw) {
+    const terms = [];
+    const pattern = /"([^"]+)"|([^\s,"]+)/g;
+    let match;
+    while ((match = pattern.exec(String(raw || ""))) !== null) {
+      const term = normalizeMatchText(match[1] || match[2]).trim();
+      if (term && !terms.includes(term)) terms.push(term);
+    }
+    return terms;
+  }
+
+  // Whole-word match, so "men" does not match "women".
+  function textIncludesAllTerms(text, terms) {
+    const haystack = normalizeMatchText(text);
+    return terms.every((term) => haystack.includes(` ${term} `));
+  }
+
+  // Amazon splits the brand from a shortened title, and the product image alt
+  // usually holds the fullest name, so match against all of them.
+  function extractTitleFromCard(card) {
+    const parts = [];
+    for (const node of card.querySelectorAll('[data-cy="title-recipe"], h2')) {
+      parts.push(node.getAttribute("aria-label") || "", node.textContent || "");
+    }
+    for (const img of card.querySelectorAll("img.s-image")) {
+      parts.push(img.getAttribute("alt") || "");
+    }
+    return parts.join(" | ");
+  }
+
   function shouldKeepItem(card, deliveryWindow) {
     const hasDeliveryFilter = settings.mode === "byDate";
     const minPrice = Number.parseFloat(settings.minPrice);
@@ -522,6 +565,11 @@
       if (price === null) return false;
       if (hasMinPrice && price < minPrice) return false;
       if (hasMaxPrice && price > maxPrice) return false;
+    }
+
+    const mustIncludeTerms = parseMustIncludeTerms(settings.mustInclude);
+    if (mustIncludeTerms.length > 0) {
+      if (!textIncludesAllTerms(extractTitleFromCard(card), mustIncludeTerms)) return false;
     }
 
     return true;
@@ -596,7 +644,8 @@
   function hasActiveFilter() {
     const minPrice = Number.parseFloat(settings.minPrice);
     const maxPrice = Number.parseFloat(settings.maxPrice);
-    return settings.mode === "byDate" || Number.isFinite(minPrice) || Number.isFinite(maxPrice);
+    return settings.mode === "byDate" || Number.isFinite(minPrice) || Number.isFinite(maxPrice) ||
+      parseMustIncludeTerms(settings.mustInclude).length > 0;
   }
 
   function removeMoreResultsHeading() {
@@ -1031,6 +1080,20 @@
       "box-shadow:0 2px 5px rgba(213,217,217,.5);";
     row1.appendChild(maxPriceEl);
 
+    row1.appendChild(makeLabel("Must include:"));
+
+    const mustIncludeEl = document.createElement("input");
+    mustIncludeEl.id = "amz-toolkit-inline-must-include";
+    mustIncludeEl.type = "search";
+    mustIncludeEl.placeholder = 'e.g. usb-c 65w "fast charge"';
+    mustIncludeEl.title = "Hide results whose title is missing any of these words. Quote a phrase to keep it together.";
+    mustIncludeEl.value = settings.mustInclude || "";
+    mustIncludeEl.style.cssText =
+      "height:29px; width:180px; border:1px solid #888c8c; border-radius:3px; background:#fff;" +
+      "padding:0 8px; font-size:13px; font-family:inherit; color:#0F1111;" +
+      "box-shadow:0 2px 5px rgba(213,217,217,.5);";
+    row1.appendChild(mustIncludeEl);
+
     const includeUnknownEl = document.createElement("input");
     includeUnknownEl.id = "amz-toolkit-inline-include-unknown";
     includeUnknownEl.type = "checkbox";
@@ -1057,7 +1120,7 @@
     includeSponsoredLabel.appendChild(document.createTextNode("Include sponsored"));
     row1.appendChild(includeSponsoredLabel);
 
-    row1.appendChild(makeBtn("Apply", async () => {
+    const applyInlineFilters = async () => {
       const date = maxDateEl.value;
       const minPrice = minPriceEl.value.trim();
       const maxPrice = maxPriceEl.value.trim();
@@ -1068,7 +1131,8 @@
         includeUnknown: includeUnknownEl.checked,
         includeSponsored: includeSponsoredEl.checked,
         minPrice,
-        maxPrice
+        maxPrice,
+        mustInclude: mustIncludeEl.value.trim()
       };
 
       const min = Number.parseFloat(minPrice);
@@ -1083,9 +1147,26 @@
       ensureReapplyGuard();
       applyFilters();
       await safeStorageSet({ [STORAGE_KEY]: next });
-    }));
+    };
+
+    row1.appendChild(makeBtn("Apply", applyInlineFilters));
+
+    // Enter in any text/number field applies, so typing words feels instant.
+    for (const el of [mustIncludeEl, minPriceEl, maxPriceEl]) {
+      el.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        event.stopPropagation();
+        applyInlineFilters();
+      });
+    }
+    // Clearing the search box with its "x" re-applies immediately.
+    mustIncludeEl.addEventListener("search", () => {
+      if (!mustIncludeEl.value && settings.mustInclude) applyInlineFilters();
+    });
 
     row1.appendChild(makeBtn("Reset", async () => {
+      mustIncludeEl.value = "";
       maxDateEl.value = "";
       includeUnknownEl.checked = true;
       includeSponsoredEl.checked = true;
@@ -1098,7 +1179,8 @@
         includeUnknown: true,
         includeSponsored: true,
         minPrice: "",
-        maxPrice: ""
+        maxPrice: "",
+        mustInclude: ""
       };
       settings = next;
       ensureReapplyGuard();
