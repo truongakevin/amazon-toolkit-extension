@@ -61,4 +61,12 @@ const cardText = context.extractTitleFromCard(amazonCard);
 assert.ok(context.textIncludesAllTerms(cardText, context.parseMustIncludeTerms('levis 505 tall')));
 assert.ok(context.textIncludesAllTerms(cardText, context.parseMustIncludeTerms("Levi’s mens 505")));
 assert.ok(!context.textIncludesAllTerms(cardText, context.parseMustIncludeTerms('levis 501')));
-console.log('Passed: 8 delivery parsing cases, duplicate/carousel card coverage, and must-include matching.');
+// Exclude words: hide if the title contains any term as a whole word.
+const excl = (raw) => context.textIncludesAnyTerm(cardText, context.parseMustIncludeTerms(raw));
+assert.ok(excl('tall'));
+assert.ok(excl('womens, tall'));
+assert.ok(excl('"big & tall"'));
+assert.ok(!excl('womens'));
+assert.ok(!excl('50'));
+assert.ok(!excl(''));
+console.log('Passed: 8 delivery parsing cases, duplicate/carousel card coverage, must-include and exclude matching.');

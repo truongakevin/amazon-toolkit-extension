@@ -50,7 +50,8 @@
     includeSponsored: false,
     minPrice: "",
     maxPrice: "",
-    mustInclude: ""
+    mustInclude: "",
+    mustExclude: ""
   };
 
   let observer;
@@ -532,6 +533,11 @@
     return terms.every((term) => haystack.includes(` ${term} `));
   }
 
+  function textIncludesAnyTerm(text, terms) {
+    const haystack = normalizeMatchText(text);
+    return terms.some((term) => haystack.includes(` ${term} `));
+  }
+
   // Amazon splits the brand from a shortened title, and the product image alt
   // usually holds the fullest name, so match against all of them.
   function extractTitleFromCard(card) {
@@ -568,8 +574,11 @@
     }
 
     const mustIncludeTerms = parseMustIncludeTerms(settings.mustInclude);
-    if (mustIncludeTerms.length > 0) {
-      if (!textIncludesAllTerms(extractTitleFromCard(card), mustIncludeTerms)) return false;
+    const mustExcludeTerms = parseMustIncludeTerms(settings.mustExclude);
+    if (mustIncludeTerms.length > 0 || mustExcludeTerms.length > 0) {
+      const titleText = extractTitleFromCard(card);
+      if (mustIncludeTerms.length > 0 && !textIncludesAllTerms(titleText, mustIncludeTerms)) return false;
+      if (mustExcludeTerms.length > 0 && textIncludesAnyTerm(titleText, mustExcludeTerms)) return false;
     }
 
     return true;
@@ -645,7 +654,8 @@
     const minPrice = Number.parseFloat(settings.minPrice);
     const maxPrice = Number.parseFloat(settings.maxPrice);
     return settings.mode === "byDate" || Number.isFinite(minPrice) || Number.isFinite(maxPrice) ||
-      parseMustIncludeTerms(settings.mustInclude).length > 0;
+      parseMustIncludeTerms(settings.mustInclude).length > 0 ||
+      parseMustIncludeTerms(settings.mustExclude).length > 0;
   }
 
   function removeMoreResultsHeading() {
@@ -1080,18 +1090,34 @@
       "box-shadow:0 2px 5px rgba(213,217,217,.5);";
     row1.appendChild(maxPriceEl);
 
-    row1.appendChild(makeLabel("Must include:"));
+    const makeWordsInput = (id, value, title) => {
+      const el = document.createElement("input");
+      el.id = id;
+      el.type = "search";
+      el.title = title;
+      el.value = value || "";
+      el.style.cssText =
+        "height:29px; width:180px; border:1px solid #888c8c; border-radius:3px; background:#fff;" +
+        "padding:0 8px; font-size:13px; font-family:inherit; color:#0F1111;" +
+        "box-shadow:0 2px 5px rgba(213,217,217,.5);";
+      return el;
+    };
 
-    const mustIncludeEl = document.createElement("input");
-    mustIncludeEl.id = "amz-toolkit-inline-must-include";
-    mustIncludeEl.type = "search";
-    mustIncludeEl.title = "Hide results whose title is missing any of these words. Quote a phrase to keep it together.";
-    mustIncludeEl.value = settings.mustInclude || "";
-    mustIncludeEl.style.cssText =
-      "height:29px; width:180px; border:1px solid #888c8c; border-radius:3px; background:#fff;" +
-      "padding:0 8px; font-size:13px; font-family:inherit; color:#0F1111;" +
-      "box-shadow:0 2px 5px rgba(213,217,217,.5);";
+    row1.appendChild(makeLabel("Must include:"));
+    const mustIncludeEl = makeWordsInput(
+      "amz-toolkit-inline-must-include",
+      settings.mustInclude,
+      "Hide results whose title is missing any of these words. Quote a phrase to keep it together."
+    );
     row1.appendChild(mustIncludeEl);
+
+    row1.appendChild(makeLabel("Exclude:"));
+    const mustExcludeEl = makeWordsInput(
+      "amz-toolkit-inline-must-exclude",
+      settings.mustExclude,
+      "Hide results whose title contains any of these words. Quote a phrase to keep it together."
+    );
+    row1.appendChild(mustExcludeEl);
 
     const includeUnknownEl = document.createElement("input");
     includeUnknownEl.id = "amz-toolkit-inline-include-unknown";
@@ -1131,7 +1157,8 @@
         includeSponsored: includeSponsoredEl.checked,
         minPrice,
         maxPrice,
-        mustInclude: mustIncludeEl.value.trim()
+        mustInclude: mustIncludeEl.value.trim(),
+        mustExclude: mustExcludeEl.value.trim()
       };
 
       const min = Number.parseFloat(minPrice);
@@ -1151,7 +1178,7 @@
     row1.appendChild(makeBtn("Apply", applyInlineFilters));
 
     // Enter in any text/number field applies, so typing words feels instant.
-    for (const el of [mustIncludeEl, minPriceEl, maxPriceEl]) {
+    for (const el of [mustIncludeEl, mustExcludeEl, minPriceEl, maxPriceEl]) {
       el.addEventListener("keydown", (event) => {
         if (event.key !== "Enter") return;
         event.preventDefault();
@@ -1159,13 +1186,16 @@
         applyInlineFilters();
       });
     }
-    // Clearing the search box with its "x" re-applies immediately.
-    mustIncludeEl.addEventListener("search", () => {
-      if (!mustIncludeEl.value && settings.mustInclude) applyInlineFilters();
-    });
+    // Clearing a search box with its "x" re-applies immediately.
+    for (const [el, key] of [[mustIncludeEl, "mustInclude"], [mustExcludeEl, "mustExclude"]]) {
+      el.addEventListener("search", () => {
+        if (!el.value && settings[key]) applyInlineFilters();
+      });
+    }
 
     row1.appendChild(makeBtn("Reset", async () => {
       mustIncludeEl.value = "";
+      mustExcludeEl.value = "";
       maxDateEl.value = "";
       includeUnknownEl.checked = true;
       includeSponsoredEl.checked = true;
@@ -1179,7 +1209,8 @@
         includeSponsored: true,
         minPrice: "",
         maxPrice: "",
-        mustInclude: ""
+        mustInclude: "",
+        mustExclude: ""
       };
       settings = next;
       ensureReapplyGuard();
