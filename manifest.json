@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Amazon Search Toolkit",
   "description": "Filter, sort, and reshape Amazon search results, and hide Amazon's expanded cart preview.",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "permissions": ["storage"],
   "content_scripts": [
     {

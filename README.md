@@ -8,12 +8,12 @@ Enhances Amazon search listings with:
 - **Sponsored result cleanup**
 - **Expanded cart preview removal**
 - **Inline sorting** (delivery date, review count)
-- **Grid view toggle** (4 items per row)
+- **Grid view toggle** (2 to 8 items per row, default 4)
 - **Multi-page loading** from the results toolbar
 
 ## What it does
 
-On every supported Amazon page, the extension hides the expanded cart preview that otherwise covers the right side of the page. On Amazon search pages (`/s`), it also injects an inline toolbar as soon as Amazon's result bar is available to help you clean up and organize results. It can filter cards by delivery date, hide sponsored blocks, sort product cards, and switch the results list into a continuous 4-column grid view.
+On every supported Amazon page, the extension hides the expanded cart preview that otherwise covers the right side of the page. On Amazon search pages (`/s`), it also injects an inline toolbar as soon as Amazon's result bar is available to help you clean up and organize results. It can filter cards by delivery date, hide sponsored blocks, sort product cards, and switch the results list into a continuous grid view with an adjustable number of items per row.
 
 ## Install in Chrome (macOS)
 
@@ -36,7 +36,7 @@ On every supported Amazon page, the extension hides the expanded cart preview th
    - **Include unknown**: Toggle to include/exclude items with no delivery estimate
    - **Apply / Reset**: Apply filters or reset to default view
    - **Sort buttons**: Reorder by delivery date, review count, or reset to original order
-   - **Grid View**: Toggle between list and 4-column grid layout
+   - **Per row / Grid View**: Pick 2 to 8 items per row (saved, updates live), and toggle between list and grid layout
 3. Click **Apply** after changing delivery filter inputs.
 
 Changes are saved and auto-apply when results update.

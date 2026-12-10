@@ -51,7 +51,8 @@
     minPrice: "",
     maxPrice: "",
     mustInclude: "",
-    mustExclude: ""
+    mustExclude: "",
+    gridColumns: 4
   };
 
   let observer;
@@ -1237,6 +1238,39 @@
     // Store original inline styles so we can restore on toggle-off
     const gridOriginalStyles = new WeakMap();
 
+    const GRID_COLUMN_OPTIONS = [2, 3, 4, 5, 6, 7, 8];
+    const clampGridColumns = (value) => {
+      const n = Number.parseInt(value, 10);
+      return GRID_COLUMN_OPTIONS.includes(n) ? n : 4;
+    };
+    // Cards size from this variable, so changing it reflows without a rebuild.
+    const setGridColumnsVar = (container) => {
+      container.style.setProperty("--amz-toolkit-grid-cols", String(clampGridColumns(settings.gridColumns)));
+    };
+
+    row2.appendChild(makeLabel("Per row:"));
+    const gridColumnsEl = document.createElement("select");
+    gridColumnsEl.id = "amz-toolkit-inline-grid-columns";
+    gridColumnsEl.title = "Items per row in Grid View";
+    for (const n of GRID_COLUMN_OPTIONS) {
+      const option = document.createElement("option");
+      option.value = String(n);
+      option.textContent = String(n);
+      gridColumnsEl.appendChild(option);
+    }
+    gridColumnsEl.value = String(clampGridColumns(settings.gridColumns));
+    gridColumnsEl.style.cssText =
+      "height:29px; border:1px solid #888c8c; border-radius:3px; background:#fff;" +
+      "padding:0 6px; font-size:13px; font-family:inherit; color:#0F1111; cursor:pointer;" +
+      "box-shadow:0 2px 5px rgba(213,217,217,.5);";
+    gridColumnsEl.addEventListener("change", async () => {
+      settings = { ...settings, gridColumns: clampGridColumns(gridColumnsEl.value) };
+      const container = document.querySelector(RESULTS_CONTAINER_SELECTOR);
+      if (gridActive && container) setGridColumnsVar(container);
+      await safeStorageSet({ [STORAGE_KEY]: settings });
+    });
+    row2.appendChild(gridColumnsEl);
+
     row2.appendChild(makeBtn("⊞ Grid View", () => {
       gridActive = !gridActive;
 
@@ -1261,6 +1295,7 @@
       // Save and override container
       gridOriginalStyles.set(container, container.getAttribute("style") || "");
       container.style.cssText += ";display:flex!important;flex-wrap:wrap!important;align-items:flex-start!important;";
+      setGridColumnsVar(container);
       container.classList.add("s-grid-view", "amz-toolkit-grid-active");
       container.classList.remove("s-list-view");
 
@@ -1297,7 +1332,8 @@
       Array.from(container.children).forEach((child) => {
         gridOriginalStyles.set(child, child.getAttribute("style") || "");
         if (child.matches('div[data-asin]:not([data-asin=""])')) {
-          child.style.cssText += ";flex:0 0 calc(25% - 10px)!important;width:calc(25% - 10px)!important;max-width:calc(25% - 10px)!important;margin:5px!important;box-sizing:border-box!important;";
+          const cardWidth = "calc(100% / var(--amz-toolkit-grid-cols, 4) - 10px)";
+          child.style.cssText += `;flex:0 0 ${cardWidth}!important;width:${cardWidth}!important;max-width:${cardWidth}!important;margin:5px!important;box-sizing:border-box!important;`;
         } else {
           child.style.cssText += ";flex:0 0 100%!important;width:100%!important;max-width:100%!important;";
         }
